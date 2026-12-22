@@ -34,16 +34,16 @@ export function codeRev() {
 
 // 首页用：每个学习项目的标题、问了几个问题、最后问的是什么、什么时候
 const topicDirs = (root) => { try { return fs.readdirSync(root).filter((d) => SLUG.test(d) && fs.existsSync(path.join(root, d, 'topic.json'))); } catch { return []; } };
-function readQAs(root, slug) {
+function readQAs(root, slug, book) {
   try {
-    return fs.readdirSync(path.join(root, slug, 'data', 'qa')).filter((n) => n.endsWith('.json'))
+    return fs.readdirSync(path.join(root, slug, 'data', 'qa')).filter(n => n.endsWith('.json') && (!book || !n.startsWith('lesson-')))
       .map((n) => readJson(path.join(root, slug, 'data', 'qa', n))).filter((q) => q && str(q.q));
   } catch { return []; /* 还没有问答 */ }
 }
 export function listTopics(root) {
   return topicDirs(root).map((slug) => {
     const topic = readJson(path.join(root, slug, 'topic.json')) ?? {};
-    const qas = readQAs(root, slug);
+    const qas = readQAs(root, slug, topic.book);
     qas.sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
     // 复述页里说的话不算问题；什么时候用过，复述也算。课程项目里预先放好的笔记（带 lesson）不算问题
     const retold = new Set(qas.filter((q) => q.retell && q.thread).map((q) => q.thread));
@@ -54,6 +54,8 @@ export function listTopics(root) {
       title: str(topic.title) ? topic.title : slug,
       scope: str(topic.scope) ? topic.scope : '',
       count: asked.length,
+      book: topic.book?.version === 1 ? { chapters: new Set(topic.book.points.map(p => p.chapterId)).size,
+        sections: new Set(topic.book.points.map(p => p.sectionId)).size, count: topic.book.points.length } : null,
       last: last ? last.q : '',
       at: qas[qas.length - 1]?.at || topic.createdAt || '',
       preparing: !!topic.preparing,
@@ -68,10 +70,10 @@ export function listModels(root) {
   const out = [];
   for (const slug of topicDirs(root)) {
     const topic = readJson(path.join(root, slug, 'topic.json')) ?? {};
-    for (const qa of readQAs(root, slug)) {
+    for (const qa of readQAs(root, slug, topic.book)) {
       arr(qa.blocks).forEach((b, i) => {
         if (b?.t !== 'view' || b.kind !== 'draw' || !str(b.kept) || !str(b.svg)) return;
-        out.push({ slug, project: str(topic.title) ? topic.title : slug, qa: qa.id, thread: qa.thread || '', i, title: str(b.title) ? b.title : '', alt: str(b.alt) ? b.alt : '', svg: b.svg, at: b.kept });
+        out.push({ slug, project: str(topic.title) ? topic.title : slug, qa: qa.id, point: qa.point, thread: qa.thread || '', i, title: str(b.title) ? b.title : '', alt: str(b.alt) ? b.alt : '', svg: b.svg, at: b.kept });
       });
     }
   }
@@ -95,11 +97,17 @@ export function checkTopic(dir) {
   if (!str(topic.scope)) warnings.push('没有 scope：这次想弄懂什么，一句话');
   if (topic.sources != null) need(Array.isArray(topic.sources) && topic.sources.every((s) => str(s?.path) || str(s?.url)), 'sources 每一项要有 path 或 url');
   if (!str(topic.brief)) warnings.push('没有 brief（底稿）：网页上的 AI 只能靠自己的知识和现查');
-  if (!topic.course && (!Array.isArray(topic.starters) || !topic.starters.length)) warnings.push('没有 starters：2 到 4 个可以从这里问起的问题');
+  if (!topic.book && !topic.course && (!Array.isArray(topic.starters) || !topic.starters.length)) warnings.push('没有 starters：2 到 4 个可以从这里问起的问题');
 
   let files = [];
   try { files = fs.readdirSync(path.join(dir, 'data', 'qa')).filter((n) => n.endsWith('.json')); } catch { /* 还没有问答 */ }
   const ids = new Set(files.map((n) => n.slice(0, -5)));
+  if (topic.book) {
+    const points = arr(topic.book.points);
+    need(points.length > 0, '缺少教材目录');
+    need(new Set(points.map(p => p.key)).size === points.length, '教材知识点编号重复');
+    for (const p of [...points, ...arr(topic.book.archive)]) need(ids.has(p.id), '缺少讲义：' + p.title);
+  }
   for (const n of files) {
     let qa;
     try { qa = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'qa', n), 'utf8')); } catch (e) { errors.push(`问答 ${n}：不是合法 JSON（${e.message}）`); continue; }

@@ -1,0 +1,32 @@
+{
+  "name": "vibe-learning-dsh-bridge",
+  "version": "1.1.0",
+  "description": "Connects Vibe Learning to DeepSeek through DSH, and lets any DSH conversation start a visual learning topic.",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test selftest.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon.svg": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "vibe.mjs",
+    "conversation.mjs",
+    "skills",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

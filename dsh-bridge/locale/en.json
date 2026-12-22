@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Vibe Learning · Learn from any conversation",
+    "description": "Ask to learn something new in any DSH conversation to create and open a visual Vibe Learning topic. Vibe Learning pages answer with DeepSeek through a localhost-only, token-protected DSH bridge."
+  }
+}

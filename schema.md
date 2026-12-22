@@ -1,5 +1,22 @@
 # 文件格式
 
+## 回答工具
+
+数据目录 agents.json 的 mode 取 codex、claude、dsh 或 both。both 允许 DSH 和 Codex，其他值只启用对应工具。
+
+
+## 教材课程
+
+教材以一本书为一个项目，和视频课的 `course` 分开。参见[教材备课与使用](docs/教材备课与使用.md)。
+
+- `topic.json.book` 含 `version: 1`、按阅读顺序的 `points` 和旧版 `archive`。每项记录章名、节名、节目标、知识点标题、稳定编号 `key` 与讲义版本 `id`。
+- 核心讲义沿用 `data/qa/<id>.json`。文件名由 `lesson-`、知识点编号和内容摘要组成。段落按原始块序排列，原文和位置随版本保留。公式为 `view/formula` 块。
+- 用户在教材中产生的问答、复述和旁注以 `point` 引用讲义版本。页面通过 `?point=<id>` 打开指定版本，`anchor` 和 `thread` 仍按原格式定位。
+- 新回答的 `agent` 与 `session` 在发起时确定。每次更换工具生成新会话编号。浏览器按项目保存 `vl:<slug>:route` 与 `vl:<slug>:bookmark`，不保存掌握度。
+- 首页可在 `POST /api/new` 指定 `agent`，学习页可在 `POST /<slug>/api/ask` 按请求指定 `dsh` 或 `codex`，省略时沿用服务配置。
+
+## 通用数据
+
 数据目录：`~/.vibe-learning/`（环境变量 `VIBE_LEARNING_HOME` 可以换）。
 
 | 文件 | 谁写 | 内容 |

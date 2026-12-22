@@ -1,5 +1,10 @@
 # Vibe Learning：给维护它的 AI 看
 
+## 安装和更新教材版
+
+安装任务先读 [INSTALL.md](INSTALL.md)。以其中的工具选择和启动方式为准。下文 Claude 和 Mac 说明适用于原版模式。
+
+
 新开一个会话，先读这一页：产品是什么、怎么运转、改东西要守的规矩。在这个目录里开会话，Claude Code 会自动读到它（`CLAUDE.md` 引用了它），Codex 也会读。给人看的说明在 `README.md`；页面和回答为什么是现在这样，在 `docs/design.md`。
 
 **本机如果有 `local/` 文件夹**（不进 git），里面是维护者自己的笔记，先读 `local/NOTES.md`，它补充、也优先于这一页。

@@ -107,6 +107,10 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
 .starters button { padding: 7px 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; transition: border-color .15s, color .15s; }
 .starters button:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--ink); }
 .dw svg { display: block; width: 100%; height: auto; max-height: 300px; overflow: visible; fill: var(--ink); font-family: var(--f-body); font-size: 14px; }
+.book-card { position: relative; overflow: hidden; padding-left: 21px; }
+.book-card::before { position: absolute; content: ""; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); }
+.book-card .resume { color: var(--accent); font-weight: 600; }
+#new-agent { align-self: center; color: var(--ink-2); background: var(--sheet); border: 0; font: inherit; font-size: 13px; max-width: 98px; }
 </style>
 
 <main class="home" id="home">
@@ -115,10 +119,12 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   <form class="ask-row" id="new">
     <label for="q" hidden>想学什么</label>
     <textarea id="q" rows="1" placeholder="想学什么？" autofocus></textarea>
+    <select id="new-agent" aria-label="回答工具"><option value="dsh">DSH</option><option value="codex">Codex</option></select>
     <button type="submit" class="send" id="go" title="开始（Enter）" aria-label="开始"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </form>
   <div class="starters" id="starters" hidden></div>
   <p class="status" id="status" hidden></p>
+  <section id="books" hidden><p class="list-h">我的课程</p><div id="book-list" class="list"></div></section>
   <div id="projects" hidden><p class="list-h">我的学习</p><div class="list" id="list"></div></div>
   <div id="models" hidden><p class="list-h">思维模型</p><div class="mlist" id="mlist"></div></div>
 </main>
@@ -197,12 +203,23 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     const items = [];
     const groups = {};
     for (const t of ts) {
+      if (t.book) continue;
       if (!t.course) { items.push(t); continue; }
       const k = t.course.id;
       if (!groups[k]) { groups[k] = { group: t.course, lessons: [] }; items.push(groups[k]); }
       groups[k].lessons.push(t);
     }
-    $('projects').hidden = !ts.length;
+    $('projects').hidden = !items.length;
+    const books = ts.filter(t => t.book);
+    $('books').hidden = !books.length;
+    $('book-list').innerHTML = books.map(t => {
+      let last;
+      try { last = JSON.parse(localStorage.getItem('vl:' + t.slug + ':bookmark')); } catch {}
+      return '<a class="proj book-card" href="/' + encodeURIComponent(t.slug) + '/"><small>' +
+        t.book.chapters + ' 章 · ' + t.book.sections + ' 节 · ' + t.book.count + ' 个知识点</small><b>' +
+        esc(t.title) + '</b><p>' + esc(last?.title || t.scope) + '</p><span class="resume">' +
+        (last ? '继续学习' : '开始学习') + ' →</span></a>';
+    }).join('');
     $('home').classList.toggle('has-list', ts.length > 0);
     $('starters').hidden = ts.length > 0;
     $('list').innerHTML = items.map((it) => {
@@ -262,12 +279,20 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     if (sig === modelSig) return;
     modelSig = sig;
     $('models').hidden = !ms.length;
-    $('mlist').innerHTML = ms.map((m) => '<a class="model" href="/' + encodeURIComponent(m.slug) + '/#t=' + encodeURIComponent(m.thread) + '&q=' + encodeURIComponent(m.qa) + '&i=' + m.i + '" title="' + esc(m.alt) + '">' +
+    $('mlist').innerHTML = ms.map((m) => '<a class="model" href="/' + encodeURIComponent(m.slug) + '/' + (m.point ? '?point=' + encodeURIComponent(m.point) : '') + '#t=' + encodeURIComponent(m.thread) + '&q=' + encodeURIComponent(m.qa) + '&i=' + m.i + '" title="' + esc(m.alt) + '">' +
       '<div class="dw">' + drawing(m.svg) + '</div><b>' + esc(m.title || '思维模型') + '</b><span>' + [esc(m.project), ago(m.at)].filter(Boolean).join(' · ') + '</span></a>').join('');
     fixIds($('mlist'));
   }
   if (!data.course) renderModels();
 
+  const agent = $('new-agent');
+  if (data.agent === 'claude') agent.add(new Option('Claude', 'claude'));
+  if (data.agents) {
+    for (const option of [...agent.options]) if (!data.agents.includes(option.value)) option.remove();
+    agent.hidden = data.agents.length < 2;
+  }
+  agent.value = data.agent || 'dsh';
+  window.addEventListener('pageshow', e => { if (e.persisted) render(); });
   const q = $('q');
   const fit = () => { q.style.height = 'auto'; q.style.height = Math.min(200, q.scrollHeight + 2) + 'px'; };
   q.addEventListener('input', fit);
@@ -296,7 +321,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('go').disabled = true;
     say('');
     try {
-      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: text }) });
+      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: text, agent: agent.value }) });
       const j = await r.json();
       if (!r.ok || !j.slug) throw new Error(j.error || 'new');
       location.href = '/' + encodeURIComponent(j.slug) + '/?ask=' + encodeURIComponent(text);

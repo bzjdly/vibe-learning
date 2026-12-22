@@ -4,7 +4,18 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const [base, q, outDir, waitSec = '150'] = process.argv.slice(2);
-const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const chrome = process.env.CHROME || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+].find((candidate) => fs.existsSync(candidate));
+if (!chrome) {
+  console.error('找不到 Chrome。可以用环境变量 CHROME 指定路径。');
+  process.exit(1);
+}
+fs.mkdirSync(outDir, { recursive: true });
 const prof = fs.mkdtempSync(outDir + '/prof-');
 const p = spawn(chrome, ['--headless=new', '--remote-debugging-port=9333', '--user-data-dir=' + prof, '--window-size=1500,950', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,4 +47,10 @@ for (;;) {
 await sleep(4000);
 await shot('e2e-3-done');
 console.log('final:', await ev(`JSON.stringify({title:document.title,crumb:document.getElementById('crumbs').textContent,figs:document.querySelectorAll('#main .view-fig').length,starters:document.querySelectorAll('.fq').length})`));
-ws.close(); p.kill(); fs.rmSync(prof, { recursive: true, force: true });
+ws.close();
+p.kill();
+await Promise.race([
+  new Promise((resolve) => p.once('exit', resolve)),
+  sleep(2000),
+]);
+try { fs.rmSync(prof, { recursive: true, force: true }); } catch { /* Chrome may still hold a profile lock on Windows. */ }

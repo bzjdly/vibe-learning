@@ -1,0 +1,4 @@
+- insert:
+    - id: vibe-learning-dsh-bridge
+      name: vibe-learning-dsh-bridge
+      config: {}
